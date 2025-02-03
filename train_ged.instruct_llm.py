@@ -7,6 +7,7 @@ import pickle
 import collections
 import json
 import sys
+import os
 from typing import Any, Dict, List, Optional, Tuple, Union
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -15,6 +16,7 @@ from pathlib import Path
 from functools import partial
 
 import tqdm
+import terminaltables
 import sklearn
 import torch
 from torch.optim.lr_scheduler import LambdaLR
@@ -191,7 +193,6 @@ def validate(model, device, val_samples, batch_size):
     model.eval()
     y_true2 = []
     y_pred2 = []
-    val_samples0 = list(val_samples)
 
     with torch.no_grad(), tqdm.tqdm(total=len(val_samples)) as pbar:
         #step = 0
@@ -378,14 +379,11 @@ if __name__ == '__main__':
         for domain, metrics, population in domain_metrics:
             table.append((domain, population, round(metrics['f05'],3), round(metrics['precision'],3), round(metrics['recall'],3), round(metrics['FPR'],3), round(metrics['FNR'],3)))
 
-        with open(os.path.join(training_args.output_dir, f'test_results.{encode_model_name(model_args.model_name_or_path)}.md'), 'w') as wrt:
+        with open(os.path.join(training_args.output_dir, f'test_results.{model_args.model_name_or_path.split("/")[-1]}.md'), 'w') as wrt:
             wrt.write('Model: {}\n'.format(model_args.model_name_or_path))
             wrt.write('Train dataset: {}\n\n'.format(data_args.dataset_path))
             wrt.write('Test dataset: {}\n\n'.format(data_args.test_dataset_path))
 
             wrt.write(terminaltables.GithubFlavoredMarkdownTable(table).table + '\n\n')
-
-    logger.info('All done :)')
-
 
     logger.info('All done :)')
