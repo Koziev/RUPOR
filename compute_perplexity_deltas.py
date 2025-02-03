@@ -184,7 +184,7 @@ round(sum((delta < 0) for delta in delta_ppl_shortening[domain]) / n, 2)
     plt.figure(figsize=(8, 8))
 
     pearson_results = []
-    for domain, marker, clr in [('RUPOR prose (ru)', '*', 'b'), ('RUPOR poetry (ru)', 'o', 'r'), ('JFLEG (en)', '+', 'g')]:
+    for domain, marker, clr in [('RUPOR prose', '*', 'b'), ('RUPOR poetry', 'o', 'r'), ('JFLEG (en)', '+', 'g')]:
         x = [s['num_tokens'] for s in points if s['domain'] == domain]
         y = [s['ppl'] for s in points if s['domain'] == domain]
         _ = plt.scatter(x, y, marker=marker, s=25, alpha=0.5, label=domain)

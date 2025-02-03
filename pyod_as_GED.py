@@ -121,7 +121,7 @@ if __name__ == "__main__":
     NUM_TRAIN_SAMPLES = 10000
     NUM_TEST_SAMPLES = 5000
 
-    jobs = [("synthetic_GED (ru)|synthetic_misspelling (ru)|wiktionary (ru)|rlc-annotated (ru)|rlc-toloka (ru)|SAGE MultidomainGold (ru)|RuCoLa|SAGE RUSpellRU (ru)", "RUPOR poetry (ru)"),
+    jobs = [("synthetic_GED|synthetic_misspelling|wiktionary (ru)|rlc-toloka (ru)|SAGE MultidomainGold|RuCoLa|SAGE RUSpellRU", "RUPOR poetry"),
             #"RUPOR prose (ru)",
             #"RuCoLa",
             #"CoLA:prose:en",
