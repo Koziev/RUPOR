@@ -6,34 +6,34 @@ Source statistics:
 
 | Source                           | Number of label=1 | Number of label=0 | Total number |
 |----------------------------------|-------------------|-------------------|--------------|
-| TOTAL                            | 1168554           | 706682            | 1875236      |
-| generated_GED_ru_samples         | 982908            | 611649            | 1594557      |
-| spoiled_al_phrases               | 97459             | 0                 | 97459        |
+| TOTAL                            | 1168550           | 706651            | 1875201      |
+| generated_GED_ru_samples         | 982908            | 611650            | 1594558      |
+| spoiled_al_phrases               | 97445             | 0                 | 97445        |
 | juancavallotti/multilingual-gec  | 49165             | 9953              | 59118        |
-| wiktionary                       | 0                 | 46486             | 46486        |
+| wiktionary                       | 0                 | 46482             | 46482        |
 | multiged-2023                    | 16113             | 9514              | 25627        |
-| rlc-crowd                        | 10229             | 10123             | 20352        |
-| spellcheck_punctuation_benchmark | 8841              | 8850              | 17691        |
-| CoLA                             | 2229              | 5424              | 7653         |
-| RuCoLa                           | 1610              | 4683              | 6293         |
+| rlc-crowd                        | 10208             | 10141             | 20349        |
+| spellcheck_punctuation_benchmark | 8820              | 8863              | 17683        |
+| CoLA                             | 2270              | 5377              | 7647         |
+| RuCoLa                           | 1621              | 4671              | 6292         |
 
 Domain statistics:
 
 | Domain                  | Number of label=1 | Number of label=0 | Total number |
 |-------------------------|-------------------|-------------------|--------------|
-| TOTAL                   | 1168554           | 706682            | 1875236      |
-| synthetic_GED           | 982908            | 611649            | 1594557      |
-| synthetic_misspelling   | 97459             | 0                 | 97459        |
+| TOTAL                   | 1168550           | 706651            | 1875201      |
+| synthetic_GED           | 982908            | 611650            | 1594558      |
+| synthetic_misspelling   | 97445             | 0                 | 97445        |
 | multilingual-gec (en)   | 49165             | 9953              | 59118        |
-| wiktionary (ru)         | 0                 | 46486             | 46486        |
+| wiktionary (ru)         | 0                 | 46482             | 46482        |
 | multiged-2023 (en)      | 16113             | 9514              | 25627        |
-| rlc-toloka (ru)         | 10229             | 10123             | 20352        |
-| SAGE MultidomainGold    | 4773              | 4799              | 9572         |
-| CoLa                    | 2229              | 5424              | 7653         |
-| RuCoLa                  | 1610              | 4683              | 6293         |
-| SAGE RUSpellRU          | 2730              | 2712              | 5442         |
-| SAGE MedSpellchecker    | 686               | 685               | 1371         |
-| SAGE GitHubTypoCorpusRu | 652               | 654               | 1306         |
+| rlc-toloka (ru)         | 10208             | 10141             | 20349        |
+| SAGE MultidomainGold    | 4735              | 4736              | 9471         |
+| CoLa                    | 2270              | 5377              | 7647         |
+| RuCoLa                  | 1621              | 4671              | 6292         |
+| SAGE RUSpellRU          | 2738              | 2786              | 5524         |
+| SAGE MedSpellchecker    | 690               | 674               | 1364         |
+| SAGE GitHubTypoCorpusRu | 657               | 667               | 1324         |
 
 
 
@@ -41,6 +41,6 @@ Language statistics:
 
 | Language | Number of label=1 | Number of label=0 | Total number |
 |----------|-------------------|-------------------|--------------|
-| Russian  | 1101047           | 681791            | 1782838      |
-| English  | 67507             | 24891             | 92398        |
+| Russian  | 1101002           | 681807            | 1782809      |
+| English  | 67548             | 24844             | 92392        |
 
