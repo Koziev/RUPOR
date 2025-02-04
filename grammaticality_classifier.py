@@ -97,7 +97,7 @@ class TokenExplorer_Decoder(object):
 
 def vectorize(samples, feature_names):
     processed_samples = []
-    for sample in tqdm.tqdm(filtered_dataset):
+    for sample in tqdm.tqdm(samples):
         token_props, perplexity = explorer.explore(sample['text'])
 
         features = dict()
@@ -169,13 +169,13 @@ if __name__ == '__main__':
 
     # ================================================================
 
-    NUM_TRAIN_SAMPLES = 10000
+    NUM_TRAIN_SAMPLES = 5000
     NUM_TEST_SAMPLES = 5000
 
     jobs = [
             #("multilingual-gec (en)|multiged-2023 (en)", "JFLEG (en)"),
-            ("synthetic_GED (ru) rlc-toloka (ru) SAGE RUSpellRU (ru) SAGE MultidomainGold (ru)", "RUPOR poetry (ru)"),
-            ("synthetic_GED (ru) rlc-toloka (ru) SAGE RUSpellRU (ru) SAGE MultidomainGold (ru)", "RUPOR prose (ru)"),
+            ("synthetic_GED, rlc-toloka (ru), SAGE RUSpellRU, SAGE MultidomainGold,", "RUPOR poetry"),
+            #("synthetic_GED, rlc-toloka (ru), SAGE RUSpellRU, SAGE MultidomainGold,", "RUPOR prose"),
     ]
 
     with open(f'results/grammaticality_classifier.{model_name}.md', 'w') as wrt:
@@ -207,6 +207,8 @@ if __name__ == '__main__':
             min_feature = min(x[feature_i] for x in X_test)
             max_feature = max(x[feature_i] for x in X_test)
             print(f'min(topen_p) range: {min_feature} ... {max_feature}')
+            viz_x = []
+            viz_y = []
             for threshold in np.logspace(math.log10(min_feature+1e-9), math.log10(max_feature), num=30, base=10):
                 y_pred = []
                 for x_test in X_test:
@@ -214,23 +216,90 @@ if __name__ == '__main__':
                     y_pred.append(yi)
                 f05 = sklearn.metrics.fbeta_score(y_true=y_test, y_pred=y_pred, beta=0.5)
                 wrt.write(f'min(token_p)={threshold}  f05={f05}\n')
-
+                viz_x.append(threshold)
+                viz_y.append(f05)
             wrt.write('-'*80 + '\n\n')
 
-            wrt.write('\n\nProbing thresholds for oddballness:\n\n')
-            feature_i = feature_names.index('max(oddballness)')
+            plt.clf()
+            plt.figure(figsize=(8, 8))
+            _ = plt.plot(viz_x, viz_y)
+            plt.xscale('log')
+            #plt.yscale('log')
+            plt.xlabel('$min(p_t)$ threshold')
+            plt.ylabel('$F_{0.5}$')
+            #plt.legend(loc='upper right', scatterpoints=3)
+            plt.minorticks_on()
+            plt.grid(visible=True, which='major', color='#444', linestyle='dashed')
+            plt.grid(visible=True, which='minor', color='#ccc', linestyle='dotted')
+            plt.savefig(f'results/grammatically_classifier.threshold.min(token_p).{test_domains}.png')
+
+            # ------------------------------------------------------------
+
+            wrt.write('\n\nProbing thresholds for entropy:\n\n')
+            feature_i = feature_names.index('max(mean_expected_entropy)')
             min_feature = min(x[feature_i] for x in X_test)
             max_feature = max(x[feature_i] for x in X_test)
-            print(f'min(oddballness) range: {min_feature} ... {max_feature}')
+            print(f'min(mean_expected_entropy) range: {min_feature} ... {max_feature}')
+            viz_x = []
+            viz_y = []
             for threshold in np.linspace(min_feature, max_feature, num=30):
                 y_pred = []
                 for x_test in X_test:
                     y = 1 if x_test[feature_i] > threshold else 0
                     y_pred.append(y)
                 f05 = sklearn.metrics.fbeta_score(y_true=y_test, y_pred=y_pred, beta=0.5)
-                wrt.write(f'max(oddballness)={threshold}  f05={f05}\n')
+                wrt.write(f'max(mean_expected_entropy)={threshold}  f05={f05}\n')
+                viz_x.append(threshold)
+                viz_y.append(f05)
 
             wrt.write('-'*80 + '\n\n')
+
+            plt.clf()
+            plt.figure(figsize=(8, 8))
+            _ = plt.plot(viz_x, viz_y)
+            #plt.xscale('log')
+            #plt.yscale('log')
+            plt.xlabel('$max(H)$ threshold')
+            plt.ylabel('$F_{0.5}$')
+            #plt.legend(loc='upper right', scatterpoints=3)
+            plt.minorticks_on()
+            plt.grid(visible=True, which='major', color='#444', linestyle='dashed')
+            plt.grid(visible=True, which='minor', color='#ccc', linestyle='dotted')
+            plt.savefig(f'results/grammatically_classifier.threshold.max(H).{test_domains}.png')
+
+            # ------------------------------------------------------------
+
+            wrt.write('\n\nProbing thresholds for oddballness:\n\n')
+            feature_i = feature_names.index('max(oddballness)')
+            min_feature = 0.90  #min(x[feature_i] for x in X_test)
+            max_feature = 1.00  #max(x[feature_i] for x in X_test)
+            print(f'min(oddballness) range: {min_feature} ... {max_feature}')
+            viz_x = []
+            viz_y = []
+            for threshold in np.linspace(min_feature, max_feature, num=50):
+                y_pred = []
+                for x_test in X_test:
+                    y = 1 if x_test[feature_i] > threshold else 0
+                    y_pred.append(y)
+                f05 = sklearn.metrics.fbeta_score(y_true=y_test, y_pred=y_pred, beta=0.5)
+                wrt.write(f'max(oddballness)={threshold}  f05={f05}\n')
+                viz_x.append(threshold)
+                viz_y.append(f05)
+            wrt.write('-'*80 + '\n\n')
+
+            plt.clf()
+            plt.figure(figsize=(8, 8))
+            _ = plt.plot(viz_x, viz_y)
+            #plt.xscale('log')
+            #plt.yscale('log')
+            plt.xlabel('$max(oddballness)$ threshold')
+            plt.ylabel('$F_{0.5}$')
+            #plt.legend(loc='upper right', scatterpoints=3)
+            plt.minorticks_on()
+            plt.grid(visible=True, which='major', color='#444', linestyle='dashed')
+            plt.grid(visible=True, which='minor', color='#ccc', linestyle='dotted')
+            plt.savefig(f'results/grammatically_classifier.threshold.max(oddballness).{test_domains}.png')
+
 
             # --------------------------------------------------------------------------
 

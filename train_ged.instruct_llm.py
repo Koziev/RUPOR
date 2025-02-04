@@ -368,6 +368,12 @@ if __name__ == '__main__':
         for domain, population in domain_population.most_common():
             logging.info('Assessment for %s...', domain)
             domain_samples = [s for s in test_samples if s['domain']==domain]
+
+            n0 = sum((s['label'] == 0) for s in domain_samples)
+            n1 = sum((s['label'] == 1) for s in domain_samples)
+            if n0 == 0 or n1 == 0:
+                continue
+
             test_metrics = validate(model, device, domain_samples, batch_size=training_args.per_device_eval_batch_size)
             domain_metrics.append((domain, test_metrics, domain_population[domain]))
 
