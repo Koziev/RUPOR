@@ -381,14 +381,23 @@ if __name__ == '__main__':
             if n0 == 0 or n1 == 0:
                 continue
 
+            domain_samples_0 = [s for s in domain_samples if s[1] == 0]
+            domain_samples_1 = [s for s in domain_samples if s[1] == 1]
+            nlimit = min(n0, n1)
+            if nlimit < n0:
+                domain_samples_0 = random.sample(domain_samples_0, k=nlimit)
+            if nlimit < n1:
+                domain_samples_1 = random.sample(domain_samples_1, k=nlimit)
+            domain_samples = domain_samples_0 + domain_samples_1
+
             test_metrics = validate(model, device, domain_samples, batch_size=training_args.per_device_eval_batch_size)
             domain_metrics.append((domain, test_metrics, domain_population[domain]))
 
-        all_samples = [(s['text'], s['label']) for s in test_samples]
-        if data_args.max_text_length > 0:
-            all_samples = [(text, label) for text, label in all_samples if len(text) <= data_args.max_text_length]
-        test_metrics = validate(model, device, all_samples, batch_size=training_args.per_device_eval_batch_size)
-        domain_metrics.append(('TOTAL', test_metrics, len(test_samples)))
+        #all_samples = [(s['text'], s['label']) for s in test_samples]
+        #if data_args.max_text_length > 0:
+        #    all_samples = [(text, label) for text, label in all_samples if len(text) <= data_args.max_text_length]
+        #test_metrics = validate(model, device, all_samples, batch_size=training_args.per_device_eval_batch_size)
+        #domain_metrics.append(('TOTAL', test_metrics, len(test_samples)))
 
         table = [['Domain', 'Population', 'F<sub>1</sub>', 'F<sub>0.5</sub>', 'Precision', 'Recall', 'FPR', 'FNR']]
         for domain, metrics, population in domain_metrics:

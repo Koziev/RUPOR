@@ -158,12 +158,12 @@ if __name__ == "__main__":
 
     # --------------------------------------------------------------
 
-    #embedder_model = 'ai-forever/ruRoberta-large'
+    embedder_model = 'ai-forever/ruRoberta-large'
     #embedder_model = 'FacebookAI/xlm-roberta-large'
-    #embedder = Embedder_Encoder(embedder_model, device="cuda:0")
+    embedder = Embedder_Encoder(embedder_model, device="cuda:0")
 
-    embedder_model = 'ai-forever/FRIDA'
-    embedder = EmbedderFRIDA()
+    #embedder_model = 'ai-forever/FRIDA'
+    #embedder = EmbedderFRIDA()
 
     #embedder_model = 'ai-sage/Giga-Embeddings-instruct'
     #embedder = Embedder_GigaEmbeddings(embedder_model, device="cuda:0")
@@ -171,10 +171,10 @@ if __name__ == "__main__":
     model_name = embedder_model.split('/')[-1]
 
     # Limit the number of train and test data
-    NUM_TRAIN_SAMPLES = 10000
+    NUM_TRAIN_SAMPLES = 500
     NUM_TEST_SAMPLES = 10000
 
-    jobs = [("synthetic_GED|synthetic_misspelling|wiktionary (ru)|rlc-toloka (ru)|SAGE MultidomainGold|RuCoLa|SAGE RUSpellRU", "RUPOR poetry|RUPOR prose|RuCoLa|SAGE MultidomainGold|SAGE RUSpellRU"),
+    jobs = [("synthetic_GED|SBSC (ru)|synthetic_misspelling|wiktionary (ru)|rlc-toloka (ru)|SAGE MultidomainGold|RuCoLa|SAGE RUSpellRU", "RUPOR poetry|RUPOR prose|RuCoLa|SAGE MultidomainGold|SAGE RUSpellRU"),
             ("multilingual-gec (en)|multiged-2023 (en)", "multiged-2023 (en)|JFLEG (en)|CoLa"),
            ]
 
@@ -183,7 +183,8 @@ if __name__ == "__main__":
         print(f'Build X_train for {train_domains}...')
         filtered_dataset = [s for s in train_dataset if len(s['text']) <= 500]
         filtered_dataset = [s for s in filtered_dataset if s['domain'] in train_domains and s['label'] == 0]  # only correct texts are used to fit the pyod models
-        filtered_dataset = random.sample(filtered_dataset, k=NUM_TRAIN_SAMPLES)
+        if len(filtered_dataset) > NUM_TRAIN_SAMPLES:
+            filtered_dataset = random.sample(filtered_dataset, k=NUM_TRAIN_SAMPLES)
         X_train = np.array(embedder.embed_texts([s['text'] for s in filtered_dataset]))
 
         test_data_by_domains = dict()
@@ -192,11 +193,20 @@ if __name__ == "__main__":
             print(f'Build X_test for {test_domain}...')
             filtered_dataset = [s for s in test_dataset if len(s['text']) <= 500]
             filtered_dataset = [s for s in filtered_dataset if s['domain'] == test_domain]
-            if len(filtered_dataset) > NUM_TEST_SAMPLES:
-                filtered_dataset = random.sample(filtered_dataset, k=NUM_TEST_SAMPLES)
+
+            filtered_dataset_0 = [s for s in filtered_dataset if s['label'] == 0]
+            filtered_dataset_1 = [s for s in filtered_dataset if s['label'] == 1]
+            nlimit = min(NUM_TEST_SAMPLES//2, len(filtered_dataset_0), len(filtered_dataset_1))
+
+            if len(filtered_dataset_0) > nlimit:
+                filtered_dataset_0 = random.sample(filtered_dataset_0, k=nlimit)
+
+            if len(filtered_dataset_1) > nlimit:
+                filtered_dataset_1 = random.sample(filtered_dataset_1, k=nlimit)
+            filtered_dataset = filtered_dataset_0 + filtered_dataset_1
 
             X_test = np.array(embedder.embed_texts([s['text'] for s in filtered_dataset]))
-            y_test = [int(s['label'] == 0) for s in filtered_dataset]  # y_test: 0 for correct, 1 for incorrect text
+            y_test = [int(s['label'] == 0) for s in filtered_dataset]  # y_test: 0 for correct (inlier), 1 for incorrect (outlier) text
 
             test_data_by_domains[test_domain] = (X_test, y_test)
 
@@ -246,24 +256,32 @@ if __name__ == "__main__":
                 evaluate_print(algo_desc, y_test, y_test_scores)
                 f1 = sklearn.metrics.f1_score(y_true=y_test, y_pred=y_test_pred)
                 f05 = sklearn.metrics.fbeta_score(y_true=y_test, y_pred=y_test_pred, beta=0.5)
+                precision = sklearn.metrics.precision_score(y_true=y_test, y_pred=y_test_pred)
+                recall = sklearn.metrics.recall_score(y_true=y_test, y_pred=y_test_pred)
                 print('F1:   {}'.format(f1))
                 print('F0.5: {}'.format(f05))
 
                 domain_metrics[test_domain].append({'Algorithm': algo_desc,
-                                                   'Domain': test_domain,
-                                                   'F0.5': f05,
-                                                   'F1': f1,
-                                                   'ROC': sklearn.metrics.roc_auc_score(y_test, y_test_scores),
-                                                   'Precision@rank n': pyod.utils.precision_n_scores(y_test, y_test_scores)})
+                                                    'Domain': test_domain,
+                                                    'n0': sum((y == 0) for y in y_test),
+                                                    'n1': sum((y == 1) for y in y_test),
+                                                    'F0.5': f05,
+                                                    'F1': f1,
+                                                    'precision': precision,
+                                                    'recall': recall,
+                                                    'ROC': sklearn.metrics.roc_auc_score(y_test, y_test_scores),
+                                                    'Precision@rank n': pyod.utils.precision_n_scores(y_test, y_test_scores)})
 
     # Print the assembled metrics
     with open(os.path.join(output_dir, f'pyod_as_GED.{model_name}.md'), 'w') as wrt:
-        wrt.write(f'\n\nTrain set: {X_train.shape[0]} samples in domains {train_domains}\n\n')
-        wrt.write(f'Test set: {X_test.shape[0]} samples in domain {test_domain}\n')
+        #wrt.write(f'\n\nTrain set: {X_train.shape[0]} samples in domains {train_domains}\n\n')
+        #wrt.write(f'Test set: {X_test.shape[0]} samples in domain {test_domain}\n')
         #n0 = sum(y==0 for y in y_test)  # inliers
         #n1 = sum(y==1 for y in y_test)  # outliers
         #wrt.write('Test set balance: inliers n(y=0)={}   outliers n(y=1)={}\n\n'.format(n0, n1))
         wrt.write('Embedder model: {}\n\n'.format(embedder_model))
+        wrt.write(f'NUM_TRAIN_SAMPLES={NUM_TRAIN_SAMPLES}\n')
+        wrt.write(f'NUM_TEST_SAMPLES={NUM_TEST_SAMPLES}\n')
 
         wrt.write('\n\n' + '-'*80 + '\n')
         wrt.write('## BEST ALGORITHM PER DOMAIN\n\n')
@@ -276,19 +294,23 @@ if __name__ == "__main__":
         wrt.write(terminaltables.GithubFlavoredMarkdownTable(result_table).table + '\n\n')
         wrt.flush()
 
-
         wrt.write('\n\n' + '-'*80 + '\n')
         wrt.write('## METRICS FOR ALL ALGORITHMS\n\n')
-        result_table = [['Domain', 'Algorithm', 'F<sub>0.5</sub>', 'ROC', 'Precision@rank n']]
+        result_table = [['Domain', 'Algorithm', 'F<sub>0.5</sub>', 'F<sub>1</sub>', 'Precision', 'Recall', 'ROC', 'Precision@rank n', 'support<sub>0</sub>', 'support<sub>1</sub>']]
         for domain, metrics in domain_metrics.items():
             for metric in sorted(metrics, key=lambda z: -z['F0.5']):
                 result_table.append((domain,
                                      metric['Algorithm'],
-                                     round(metric['F0.5'], 3),
-                                     #round(metric['F1'], 3),
-                                     round(metric['ROC'], 3),
-                                     round(metric['Precision@rank n'], 3)))
-            result_table.append(('----', '-----', '-----', '----', '----'))
+                                     round(metric['F0.5'], 2),
+                                     round(metric['F1'], 2),
+                                     round(metric['precision'], 2),
+                                     round(metric['recall'], 2),
+                                     round(metric['ROC'], 2),
+                                     round(metric['Precision@rank n'], 2),
+                                     metric['n0'],
+                                     metric['n1'],
+                                     ))
+            result_table.append(('----', '-----', '-----', '----', '----', '----', '----', '----', '----', '----'))
         result_table = result_table[:-1]
         wrt.write(terminaltables.GithubFlavoredMarkdownTable(result_table).table + '\n\n')
         wrt.flush()
