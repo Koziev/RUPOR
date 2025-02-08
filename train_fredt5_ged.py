@@ -434,8 +434,8 @@ if __name__ == '__main__':
             if n0 == 0 or n1 == 0:
                 continue
 
-            domain_samples_0 = [s for s in domain_samples if s[1] == 0]
-            domain_samples_1 = [s for s in domain_samples if s[1] == 1]
+            domain_samples_0 = [s for s in domain_samples if s['label'] == 0]
+            domain_samples_1 = [s for s in domain_samples if s['label'] == 1]
             nlimit = min(n0, n1)
             if nlimit < n0:
                 domain_samples_0 = random.sample(domain_samples_0, k=nlimit)
