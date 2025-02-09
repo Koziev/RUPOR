@@ -105,7 +105,7 @@ if __name__ == '__main__':
                 y_truex = [z[1] for z in Xy]
 
                 y_preds = []
-                for input_text, is_corrupted_true in tqdm.tqdm(Xy, total=len(Xy), desc='PoeticSpellchecker:'+domain):
+                for input_text, is_corrupted_true in tqdm.tqdm(Xy, total=len(Xy), desc='YandexSpeller:'+domain):
                     try:
                         ya_output = speller.spelled(input_text)
                         is_corrupted_pred = ya_output.strip() != input_text.strip()
