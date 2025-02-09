@@ -11,8 +11,8 @@ import transformers
 import terminaltables
 from pyaspeller import YandexSpeller
 
-from generative_poetry.udpipe_parser import UdpipeParser
-from generative_poetry.spellcheck import PoeticSpellchecker
+#from generative_poetry.udpipe_parser import UdpipeParser
+#from generative_poetry.spellcheck import PoeticSpellchecker
 
 
 class QwenInstructGED(object):
@@ -48,8 +48,39 @@ class QwenInstructGED(object):
             return False
         #if re.search(r'no errors', output_text, flags=re.I):
         #    return False
+        return True
 
 
+class GigaChat20BInstruct(object):
+    def __init__(self, model_name_or_path, device="cuda:0", token=None):
+        self.tokenizer = transformers.AutoTokenizer.from_pretrained(model_name_or_path, trust_remote_code=True)
+        self.model = transformers.AutoModelForCausalLM.from_pretrained(model_name_or_path,
+                                                                       trust_remote_code=True,
+                                                                       torch_dtype=torch.bfloat16,
+                                                                       device_map=device)
+        self.model.generation_config = transformers.GenerationConfig.from_pretrained(model_name_or_path)
+
+    def is_corrupted(self, text: str) -> bool:
+        prompt = 'Проанализируй грамматику и правописание в приведенном ниже тексте. Если в тексте есть грамматическая или орфографическая ошибка, то выведи "есть ошибки". Если ошибок грамматики и правописания нет, то выведи только "ошибок нет".\n\n' + text
+
+        messages = [
+            {"role": "user", "content": prompt}
+        ]
+        input_tensor = self.tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt")
+        outputs = self.model.generate(input_tensor.to(self.model.device))
+        output1 = outputs[0][input_tensor.shape[1]:]
+        output_text = self.tokenizer.decode(output1, skip_special_tokens=False)
+
+        if '<|message_sep|>' in output_text:
+            output_text = output_text[:output_text.index('<|message_sep|>')]
+
+       
+        if re.search(r'ошибок.+\bнет\b', output_text, flags=re.I):
+            print('\nOUTPUT False: {}\n'.format(output_text))
+            return False
+        #if re.search(r'no errors', output_text, flags=re.I):
+        #    return False
+        print('\nOUTPUT True: {}\n'.format(output_text))
         return True
 
 
@@ -91,6 +122,7 @@ if __name__ == '__main__':
             is_corruptedx.append(sample['label'])
 
         domain_samples[domain] = list(zip(sources, is_corruptedx))
+        print('Domain: {} population: {}'.format(domain, len(filtered_dataset)))
 
 
     # =========================== YandexSpeller ==========================
@@ -149,11 +181,12 @@ if __name__ == '__main__':
     # ============================== Instruct LLMs ============================
     token = input('Enter HF model access token:> ')
 
-    models = [("t-tech/T-lite-it-1.0", QwenInstructGED),
+    models = [
+              ("t-tech/T-lite-it-1.0", QwenInstructGED),
               ("mistralai/Mistral-7B-Instruct-v0.3", QwenInstructGED),
-              #("Vikhrmodels/Vikhr-Llama-3.2-1B-Instruct", QwenInstructGED),
               #("Qwen/Qwen2.5-1.5B-Instruct", QwenInstructGED),
               ("Qwen/Qwen2.5-3B-Instruct", QwenInstructGED),
+              ("ai-sage/GigaChat-20B-A3B-instruct-v1.5-bf16", GigaChat20BInstruct),
               ]
 
     for model_name_of_path, class_ctor in models:
@@ -162,7 +195,7 @@ if __name__ == '__main__':
         if not os.path.exists(output_fp):
             qwen_ged = class_ctor(model_name_or_path=model_name_of_path, device="cuda:0", token=token)
             # НАЧАЛО ОТЛАДКИ
-            r = qwen_ged.is_corrupted("Кошка ловит мышку.")
+            #r = qwen_ged.is_corrupted("Кошка ловит мышку.")
             # КОНЕЦ ОТЛАДКИ
 
             results = []
