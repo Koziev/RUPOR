@@ -14,6 +14,7 @@ python -m torch.distributed.run --nproc_per_node=7 train_ged.py \
 --gradient_accumulation_step 8 \
 --do_train 1 \
 --do_eval 1 \
+--num_runs 3 \
 --report_to tensorboard \
 --run_name 'ruRoberta-large' \
 --eval_strategy steps \

@@ -14,6 +14,7 @@ python -m torch.distributed.run --nproc_per_node=7 train_fredt5_ged.py \
 --gradient_accumulation_step 1 \
 --do_train 1 \
 --do_eval 1 \
+--num_runs 3 \
 --report_to wandb \
 --run_name 'FRED-T5-1.7B' \
 --evaluation_strategy no \

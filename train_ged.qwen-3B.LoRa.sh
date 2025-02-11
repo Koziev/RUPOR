@@ -19,6 +19,7 @@ python -m torch.distributed.run --nproc_per_node=7 train_ged.py \
 --gradient_accumulation_step 1 \
 --do_train 1 \
 --do_eval 1 \
+--num_runs 3 \
 --report_to wandb \
 --run_name 'Qwen2.5-3B-LoRa' \
 --evaluation_strategy steps \
