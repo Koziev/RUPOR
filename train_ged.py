@@ -462,7 +462,8 @@ if __name__ == '__main__':
                     end_time = time.time()
 
                     # We calculate the confidence intervals now for each domain's F0.5
-                    table = [['Domain', 'F<sub>0.5</sub>']]
+                    confidence_level = 0.95
+                    table = [['Domain', 'F<sub>0.5</sub>', 'Confidence Interval {}%'.format(100*confidence_level)]]
 
                     domains = [z['domain'] for z in runs_results[0]]
                     for domain in domains:
@@ -472,7 +473,6 @@ if __name__ == '__main__':
                                 if record['domain'] == domain:
                                     f05s.append(record['test_metrics']['f0.5'])
 
-                        confidence_level = 0.95
                         num_measures = len(f05s)
 
                         df = num_measures - 1  # number of degrees of freedom
@@ -483,12 +483,18 @@ if __name__ == '__main__':
                         s = np.std(f05s)
 
                         # Standard Error of the Mean (SEM)
-                        sem = np.mean(f05s) / math.sqrt(len(f05s))
+                        sem = np.std(f05s) / math.sqrt(len(f05s))
 
                         # The margin of error represents the magnitude of experimental error
                         moe = t_value * sem
 
-                        table.append((domain, '{} ± {}'.format(round(np.mean(f05s), 2), round(moe, 2))))
+                        avg = np.mean(f05s)
+                        lower_bound = avg - moe
+                        upper_bound = avg + moe
+                        table.append((domain,
+                                      '{} ± {}'.format(round(avg, 2), round(moe, 2)),
+                                      '{}, {}'.format(lower_bound, upper_bound)))
+
 
                     wrt.write('\n\n## Final results\n\n')
                     wrt.write(f'Confidence Intervals for confidence_level={confidence_level}:\n\n')
