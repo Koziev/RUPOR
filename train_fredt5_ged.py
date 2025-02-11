@@ -1,11 +1,12 @@
 """
-Тренировка модели GED на моделях T5, с выдачей label в виде текста по seq2seq задаче
+GED model training for T5-compatible architectures, with label output as text for seq2seq task
 """
 
 import json
+import time
 import random
 import dataclasses
-import re
+import math
 import traceback
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -13,6 +14,7 @@ import shutil
 import logging
 import collections
 from functools import partial
+import os
 
 import terminaltables
 import numpy as np
@@ -20,12 +22,9 @@ import tqdm
 import sklearn.model_selection
 import torch
 import scipy
-import torch.nn as nn
-import torch.nn.functional as F
 import torch.optim
 from torch.utils.tensorboard import SummaryWriter
 from torch.utils.data import Dataset, DataLoader
-from transformers import AutoModelForCausalLM
 import transformers
 from torch.optim.lr_scheduler import LambdaLR
 #from transformers.utils import logging
@@ -33,18 +32,14 @@ from transformers import AutoTokenizer
 from transformers import TrainingArguments, Trainer, TrainerCallback
 from transformers import T5ForConditionalGeneration, T5Tokenizer, T5Config
 from transformers import HfArgumentParser
-from pynvml import *
-
-
-proj_dir = os.path.expanduser('~/polygon/text_generator')
 
 
 def encode_model_name(model_name):
     return model_name.replace('/', '__')
 
 
-def render_metrics(metrics: dict) -> str:
-    return '\n'.join('{}={}'.format(k, v) for k, v in metrics.items())
+def calculate_parameters(ann):
+    return sum(p.numel() for p in ann.parameters() if p.requires_grad)
 
 
 def load_samples(dataset_path, domains, data_args, training_args, tokenizer):
@@ -181,21 +176,29 @@ class ModelArguments:
 @dataclass
 class DataSetArguments:
     dataset_path: str = field(
-        metadata={"help": "Путь к датасету с тренировочными сэмплами"}
+        metadata={"help": "Train dataset path"}
     )
 
     test_dataset_path: str = field(
-        metadata={"help": "Путь к тестовыми сэмплами"}
+        metadata={"help": "Test dataset path"}
     )
 
     max_samples: Optional[int] = field(
         default=-1,
-        metadata={"help": "Максимальное кол-во сэмплов, считываемых из датасета"}
+        metadata={"help": "Max number of train samples to load"}
     )
 
     max_input_tokens: Optional[int] = field(
         default=-1,
-        metadata={"help": "Максимальное кол-во токенов в промпте"}
+        metadata={"help": "Max number of tokens in a promp; longer samples are abandoned."}
+    )
+
+
+@dataclass
+class ExperimenControlArguments:
+    num_runs: Optional[int] = field(
+        default=1,
+        metadata={"help": "Number of train-evaluation runs; values >1 are for calculation of confidence intervals"}
     )
 
 
@@ -299,9 +302,9 @@ def validate(model, device, val_samples, batch_size):
 
 
 if __name__ == '__main__':
-    parser = HfArgumentParser((ModelArguments, DataSetArguments, TrainingArguments))
+    parser = HfArgumentParser((ModelArguments, DataSetArguments, TrainingArguments, ExperimenControlArguments))
 
-    model_args, data_args, training_args = parser.parse_args_into_dataclasses()
+    model_args, data_args, training_args, exp_args = parser.parse_args_into_dataclasses()
 
     if not training_args.optim:
         training_args.optim = "adafactor"
@@ -380,8 +383,7 @@ if __name__ == '__main__':
 
     model = transformers.T5ForConditionalGeneration.from_pretrained(pretrained_model_name)
     #model.resize_token_embeddings(len(tokenizer))
-
-    model.to(device)
+    #model.to(device)
 
     train_dataset = FinetuneDataset(train_samples, tokenizer)
     test_dataset = FinetuneDataset(test_samples, tokenizer)
@@ -394,71 +396,143 @@ if __name__ == '__main__':
         trainer_class = Trainer
         logging.info('Using transformers.Trainer class')
 
-    trainer = trainer_class(
-        model=model,
-        args=training_args,
-        train_dataset=train_dataset,
-        eval_dataset=test_dataset,
-        tokenizer=tokenizer,
-        data_collator=None,
-        compute_metrics=compute_metrics,
-        #callbacks=[printer]  #[EarlyStoppingCallback(early_stopping_patience=5)]
-    )
+    runs_results = []
+    train_elapsed_times = []
+    test_elapsed_times = []
+    start_time = time.time()
 
-    logger.info('Start training...')
-    train_result = trainer.train()
+    for irun in range(exp_args.num_runs):
+        logger.info('Start run#%d', irun+1)
 
-    logger.info(f'Saving the model and tokenizer to %s', training_args.output_dir)
-    trainer.save_model(output_dir=training_args.output_dir)
+        trainer = trainer_class(
+            model=model,
+            args=training_args,
+            train_dataset=train_dataset,
+            eval_dataset=test_dataset,
+            tokenizer=tokenizer,
+            data_collator=None,
+            compute_metrics=compute_metrics,
+            #callbacks=[printer]  #[EarlyStoppingCallback(early_stopping_patience=5)]
+        )
 
-    metrics = train_result.metrics
-    trainer.log_metrics("train", metrics)
-    trainer.save_metrics("train", metrics)
+        logger.info('Start training...')
+        train_start_time = time.time()
+        train_result = trainer.train()
+        train_end_time = time.time()
+        train_elapsed_times.append(train_end_time - train_start_time)
 
-    if training_args.local_rank in (0, -1):
-        logger.info('Final assessment on test dataset...')
+        logger.info(f'Saving the model and tokenizer to %s', training_args.output_dir)
+        trainer.save_model(output_dir=training_args.output_dir)
 
-        logger.info('Loading dataset "%s"...', data_args.test_dataset_path)
-        test_samples = load_samples(data_args.test_dataset_path, None, data_args, training_args, tokenizer)
+        metrics = train_result.metrics
+        trainer.log_metrics("train", metrics)
+        trainer.save_metrics("train", metrics)
 
-        device = training_args.device
-        domain_population = collections.Counter(s['domain'] for s in test_samples)
-        domain_metrics = []
+        if training_args.local_rank in (0, -1):
+            logger.info('Final assessment on test dataset...')
 
-        for domain, population in domain_population.most_common():
-            logging.info('Assessment for %s...', domain)
-            domain_samples = [s for s in test_samples if s['domain']==domain]
+            logger.info('Loading dataset "%s"...', data_args.test_dataset_path)
+            test_samples = load_samples(data_args.test_dataset_path, None, data_args, training_args, tokenizer)
 
-            n0 = sum((s['label']==0) for s in domain_samples)
-            n1 = sum((s['label'] == 1) for s in domain_samples)
-            if n0 == 0 or n1 == 0:
-                continue
+            device = training_args.device
+            domain_population = collections.Counter(s['domain'] for s in test_samples)
+            domain_metrics = []
+            test_start_time = time.time()
+            for domain, population in domain_population.most_common():
+                logging.info('Assessment for %s...', domain)
+                domain_samples = [s for s in test_samples if s['domain']==domain]
 
-            domain_samples_0 = [s for s in domain_samples if s['label'] == 0]
-            domain_samples_1 = [s for s in domain_samples if s['label'] == 1]
-            nlimit = min(n0, n1)
-            if nlimit < n0:
-                domain_samples_0 = random.sample(domain_samples_0, k=nlimit)
-            if nlimit < n1:
-                domain_samples_1 = random.sample(domain_samples_1, k=nlimit)
-            domain_samples = domain_samples_0 + domain_samples_1
+                n0 = sum((s['label']==0) for s in domain_samples)
+                n1 = sum((s['label'] == 1) for s in domain_samples)
+                if n0 == 0 or n1 == 0:
+                    continue
 
-            test_metrics = validate(model, device, domain_samples, batch_size=training_args.per_device_eval_batch_size)
-            domain_metrics.append((domain, test_metrics, domain_population[domain]))
+                domain_samples_0 = [s for s in domain_samples if s['label'] == 0]
+                domain_samples_1 = [s for s in domain_samples if s['label'] == 1]
+                nlimit = min(n0, n1)
+                if nlimit < n0:
+                    domain_samples_0 = random.sample(domain_samples_0, k=nlimit)
+                if nlimit < n1:
+                    domain_samples_1 = random.sample(domain_samples_1, k=nlimit)
+                domain_samples = domain_samples_0 + domain_samples_1
 
-        #samples = test_samples
-        #test_metrics = validate(model, device, samples, batch_size=training_args.per_device_eval_batch_size)
-        #domain_metrics.append(('TOTAL', test_metrics, len(samples)))
+                test_metrics = validate(model, device, domain_samples, batch_size=training_args.per_device_eval_batch_size)
+                domain_metrics.append({'domain': domain, 'test_metrics': test_metrics, 'population': domain_population[domain]})
 
-        table = [['Domain', 'Population', 'F<sub>0.5</sub>', 'Precision', 'Recall', 'FPR', 'FNR']]
-        for domain, metrics, population in domain_metrics:
-            table.append((domain, population, round(metrics['f05'],3), round(metrics['precision'],3), round(metrics['recall'],3), round(metrics['FPR'],3), round(metrics['FNR'],3)))
+            #samples = test_samples
+            #test_metrics = validate(model, device, samples, batch_size=training_args.per_device_eval_batch_size)
+            #domain_metrics.append(('TOTAL', test_metrics, len(samples)))
 
-        with open(os.path.join(training_args.output_dir, f'test_results.{encode_model_name(model_args.model_name_or_path)}.md'), 'w') as wrt:
-            wrt.write('Model: {}\n'.format(model_args.model_name_or_path))
-            wrt.write('Train dataset: {}\n\n'.format(data_args.dataset_path))
-            wrt.write('Test dataset: {}\n\n'.format(data_args.test_dataset_path))
+            test_end_time = time.time()
+            test_elapsed_times.append(test_end_time - test_start_time)
+            runs_results.append(domain_metrics)
 
-            wrt.write(terminaltables.GithubFlavoredMarkdownTable(table).table + '\n\n')
+            # --- Rewrite result files after each run ---
+
+            results_fp = os.path.join(training_args.output_dir, f'test_results.{encode_model_name(model_args.model_name_or_path)}')
+
+            with open(results_fp+'.json', 'w') as f:
+                json.dump(runs_results, f, indent=4)
+
+            with open(results_fp+'.md', 'w') as wrt:
+                wrt.write('Base model: `{}`\n'.format(model_args.model_name_or_path))
+                wrt.write('Trainable parameters: {}\n'.format(calculate_parameters(model)))
+
+                wrt.write('\n\nTrainingArguments:\n')
+                for key, val in training_args.__dict__.items():
+                    wrt.write(f'{key} = {val}\n')
+
+                wrt.write('\n\n## Results of the runs\n\n')
+                for iresult, run_results in enumerate(runs_results, start=1):
+                    table = [['Domain', 'Population', 'F<sub>1</sub>', 'F<sub>0.5</sub>', 'Precision', 'Recall', 'FPR', 'FNR']]
+                    for record in run_results:
+                        domain = record['domain']
+                        metrics = record['test_metrics']
+                        population = record['population']
+                        table.append((domain, population, round(metrics['f1'], 3), round(metrics['f0.5'], 3),
+                                      round(metrics['precision'], 3), round(metrics['recall'], 3), round(metrics['FPR'], 3),
+                                      round(metrics['FNR'], 3)))
+                    wrt.write(f'Run {iresult}:\n\n')
+                    wrt.write(terminaltables.GithubFlavoredMarkdownTable(table).table + '\n\n')
+
+                if irun == exp_args.num_runs-1 and exp_args.num_runs > 1:
+                    # This was a last run.
+                    end_time = time.time()
+
+                    # We calculate the confidence intervals now for each domain's F0.5
+                    table = [['Domain', 'F<sub>0.5</sub>']]
+
+                    domains = [z['domain'] for z in runs_results[0]]
+                    for domain in domains:
+                        f05s = []
+                        for run_results in runs_results:
+                            for record in run_results:
+                                if record['domain'] == domain:
+                                    f05s.append(record['test_metrics']['f0.5'])
+
+                        confidence_level = 0.95
+                        num_measures = len(f05s)
+
+                        df = num_measures - 1  # number of degrees of freedom
+                        alpha = 1 - confidence_level
+                        t_value = scipy.stats.t.ppf(1 - alpha / 2, df)
+
+                        # standard deviation
+                        s = np.std(f05s)
+
+                        # Standard Error of the Mean (SEM)
+                        sem = np.mean(f05s) / math.sqrt(len(f05s))
+
+                        # The margin of error represents the magnitude of experimental error
+                        moe = t_value * sem
+
+                        table.append((domain, '{} ± {}'.format(round(np.mean(f05s), 2), round(moe, 2))))
+
+                    wrt.write('\n\n## Final results\n\n')
+                    wrt.write(f'Confidence Intervals for confidence_level={confidence_level}:\n\n')
+                    wrt.write(terminaltables.GithubFlavoredMarkdownTable(table).table + '\n\n')
+
+                    wrt.write('\n\nTotal train time: {} sec\n'.format(sum(train_elapsed_times)))
+                    wrt.write('Total test time: {} sec\n'.format(sum(test_elapsed_times)))
 
     logger.info('All done :)')
