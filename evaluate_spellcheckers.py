@@ -5,14 +5,13 @@ import os
 import torch
 import tqdm
 import re
+import numpy as np
 
+from sklearn.utils import resample
 import sklearn.metrics
 import transformers
 import terminaltables
 from pyaspeller import YandexSpeller
-
-#from generative_poetry.udpipe_parser import UdpipeParser
-#from generative_poetry.spellcheck import PoeticSpellchecker
 
 
 class QwenInstructGED(object):
@@ -67,7 +66,7 @@ class GigaChat20BInstruct(object):
             {"role": "user", "content": prompt}
         ]
         input_tensor = self.tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt")
-        outputs = self.model.generate(input_tensor.to(self.model.device))
+        outputs = self.model.generate(input_tensor.to(self.model.device), max_new_tokens=500)
         output1 = outputs[0][input_tensor.shape[1]:]
         output_text = self.tokenizer.decode(output1, skip_special_tokens=False)
 
@@ -80,7 +79,7 @@ class GigaChat20BInstruct(object):
             return False
         #if re.search(r'no errors', output_text, flags=re.I):
         #    return False
-        print('\nOUTPUT True: {}\n'.format(output_text))
+        #print('\nOUTPUT True: {}\n'.format(output_text))
         return True
 
 
@@ -151,7 +150,10 @@ if __name__ == '__main__':
                 wrt.flush()
 
     # =========================== PoeticSpellchecker ==========================
-    if False:
+    if True:
+        from generative_poetry.udpipe_parser import UdpipeParser
+        from generative_poetry.spellcheck import PoeticSpellchecker
+
         output_fp = os.path.join(report_dir, 'PoeticSpellchecker.md')
         if not os.path.exists(output_fp):
             parser = UdpipeParser()
@@ -160,45 +162,55 @@ if __name__ == '__main__':
             schecker = PoeticSpellchecker(parser)
             schecker.load(os.path.join(proj_dir, 'data/speller'))
 
+            results = []
+            for domain, Xy in domain_samples.items():
+                y_truex = [z[1] for z in Xy]
+
+                y_preds = []
+                for input_text, is_corrupted_true in tqdm.tqdm(Xy, total=len(Xy), desc='PoeticSpellchecker:'+domain):
+                    pred_text, fixups = schecker.fix(input_text)
+                    is_corrupted_pred = len(fixups)>0
+                    y_preds.append(is_corrupted_pred)
+
+                f1 = sklearn.metrics.f1_score(y_true=y_truex, y_pred=y_preds)
+                f05 = sklearn.metrics.fbeta_score(y_true=y_truex, y_pred=y_preds, beta=0.5)
+                precision = sklearn.metrics.precision_score(y_true=y_truex, y_pred=y_preds)
+                recall = sklearn.metrics.recall_score(y_true=y_truex, y_pred=y_preds)
+                results.append((domain, round(f05, 2), round(f1, 2), round(precision, 2), round(recall, 2)))
+
             with open(output_fp, 'w') as wrt:
                 wrt.write(f'NUM_SAMPLES_PER_DOMAIN={NUM_TEST_SAMPLES}\n\n')
-
-                for domain, Xy in domain_samples.items():
-                    y_truex = [z[1] for z in Xy]
-
-                    y_preds = []
-                    for input_text, is_corrupted_true in tqdm.tqdm(Xy, total=len(Xy), desc='PoeticSpellchecker:'+domain):
-                        pred_text, fixups = schecker.fix(input_text)
-                        is_corrupted_pred = len(fixups)>0
-                        y_preds.append(is_corrupted_pred)
-
-                    f05 = sklearn.metrics.fbeta_score(y_true=y_truex, y_pred=y_preds, beta=0.5)
-
-                    wrt.write('Domain: {}   F<sub>0.5</sub>: {}\n'.format(domain, f05))
-                    wrt.flush()
+                result_table = [['Domain', 'F<sub>0.5</sub>', 'F<sub>1</sub>', 'Precision', 'Recall']]
+                result_table.extend(results)
+                wrt.write(terminaltables.GithubFlavoredMarkdownTable(result_table).table + '\n\n')
 
 
     # ============================== Instruct LLMs ============================
-    token = input('Enter HF model access token:> ')
-
     models = [
-              ("t-tech/T-lite-it-1.0", QwenInstructGED),
-              ("mistralai/Mistral-7B-Instruct-v0.3", QwenInstructGED),
               #("Qwen/Qwen2.5-1.5B-Instruct", QwenInstructGED),
               ("Qwen/Qwen2.5-3B-Instruct", QwenInstructGED),
-              ("ai-sage/GigaChat-20B-A3B-instruct-v1.5-bf16", GigaChat20BInstruct),
+              ("t-tech/T-lite-it-1.0", QwenInstructGED),
+              ("mistralai/Mistral-7B-Instruct-v0.3", QwenInstructGED),
+              #("ai-sage/GigaChat-20B-A3B-instruct-v1.5-bf16", GigaChat20BInstruct),
               ]
 
+    token = None
     for model_name_of_path, class_ctor in models:
-        print(f'Model: {model_name_of_path}')
         output_fp = os.path.join(report_dir, '{}.md'.format(model_name_of_path.split('/')[-1]))
         if not os.path.exists(output_fp):
+            print(f'Model: {model_name_of_path}')
+
+            if token is None:
+                token = input('Enter HF model access token:> ')
+
             qwen_ged = class_ctor(model_name_or_path=model_name_of_path, device="cuda:0", token=token)
             # НАЧАЛО ОТЛАДКИ
             #r = qwen_ged.is_corrupted("Кошка ловит мышку.")
             # КОНЕЦ ОТЛАДКИ
 
             results = []
+            results_bootstrap = []
+
             for domain, Xy in domain_samples.items():
                 y_truex = [z[1] for z in Xy]
 
@@ -215,9 +227,37 @@ if __name__ == '__main__':
                 n1 = sum((y == 1) for y in y_truex)
                 results.append((domain, round(f05, 2), round(f1, 2), round(precision, 2), round(recall, 2), n0, n1))
 
+                # Define the number of bootstrap iterations
+                B = 1000
+
+                # Initialize an array to store accuracy scores
+                f05_scores = np.zeros(B)
+
+                # Bootstrap resampling
+                for b in range(B):
+                    # Resample with replacement
+                    #sample_prompts, sample_labels, sample_predictions = resample(prompts, labels, predictions, replace=True)
+                    sample_labels, sample_predictions = resample(y_truex, y_preds, replace=True)
+
+                    # Compute F0.5 for this sample
+                    #accuracy = np.mean(np.array(sample_labels) == np.array(sample_predictions))
+                    f05 = sklearn.metrics.fbeta_score(y_true=sample_labels, y_pred=sample_predictions, beta=0.5)
+                    f05_scores[b] = f05
+
+                # Compute mean accuracy and confidence interval
+                mean_f05 = np.mean(f05_scores)
+                std_f05 = np.std(f05_scores)
+                confidence_interval = np.percentile(f05_scores, [2.5, 97.5])
+                results_bootstrap.append((domain, round(mean_f05, 3), round(std_f05, 3), '{} {}'.format(round(confidence_interval[0], 3), round(confidence_interval[1], 3))))
+
                 with open(output_fp, 'w') as wrt:
                     wrt.write('Model: {}\n'.format(model_name_of_path))
                     wrt.write(f'NUM_SAMPLES_PER_DOMAIN={NUM_TEST_SAMPLES}\n\n')
                     result_table = [['Domain', 'F<sub>0.5</sub>', 'F<sub>1</sub>', 'Precision', 'Recall', 'support<sub>0</sub>', 'support<sub>1</sub>']]
                     result_table.extend(results)
+                    wrt.write(terminaltables.GithubFlavoredMarkdownTable(result_table).table + '\n\n')
+
+                    wrt.write('\n\n#### Bootstrap results:\n')
+                    result_table = [['Domain', 'mean F<sub>0.5</sub>', 'std F<sub>1</sub>', '95% Confidence Interval']]
+                    result_table.extend(results_bootstrap)
                     wrt.write(terminaltables.GithubFlavoredMarkdownTable(result_table).table + '\n\n')
