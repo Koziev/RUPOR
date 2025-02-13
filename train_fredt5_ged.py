@@ -253,8 +253,7 @@ def validate(model, device, val_samples, batch_size):
     y_true2 = []
     y_pred2 = []
 
-    with torch.no_grad():
-        #step = 0
+    with torch.no_grad(), tqdm.tqdm(total=len(val_samples)) as pbar:
         while val_samples:
             batch = val_samples[:batch_size]
             val_samples = val_samples[batch_size:]
@@ -275,6 +274,7 @@ def validate(model, device, val_samples, batch_size):
                     o = o[:o.index(tokenizer.eos_token_id)]
                 otext = tokenizer.decode(o)
                 y_pred2.append(otext == 'True')
+            pbar.update(len(batch))
 
     f1 = sklearn.metrics.f1_score(y_true=y_true2, y_pred=y_pred2)
     f05 = sklearn.metrics.fbeta_score(y_true=y_true2, y_pred=y_pred2, beta=0.5)
@@ -436,29 +436,32 @@ if __name__ == '__main__':
             test_samples = load_samples(data_args.test_dataset_path, None, data_args, training_args, tokenizer)
 
             device = training_args.device
+            filter_domains = ['RUPOR poetry', 'RUPOR prose', 'SAGE RUSpellRU', 'SAGE MultidomainGold']
             domain_population = collections.Counter(s['domain'] for s in test_samples)
             domain_metrics = []
             test_start_time = time.time()
             for domain, population in domain_population.most_common():
-                logging.info('Assessment for %s...', domain)
-                domain_samples = [s for s in test_samples if s['domain']==domain]
+                if domain in filter_domains:
+                    #logging.info('Assessment for %s...', domain)
+                    domain_samples = [s for s in test_samples if s['domain']==domain]
 
-                n0 = sum((s['label']==0) for s in domain_samples)
-                n1 = sum((s['label'] == 1) for s in domain_samples)
-                if n0 == 0 or n1 == 0:
-                    continue
+                    n0 = sum((s['label']==0) for s in domain_samples)
+                    n1 = sum((s['label'] == 1) for s in domain_samples)
+                    if n0 == 0 or n1 == 0:
+                        continue
 
-                domain_samples_0 = [s for s in domain_samples if s['label'] == 0]
-                domain_samples_1 = [s for s in domain_samples if s['label'] == 1]
-                nlimit = min(n0, n1)
-                if nlimit < n0:
-                    domain_samples_0 = random.sample(domain_samples_0, k=nlimit)
-                if nlimit < n1:
-                    domain_samples_1 = random.sample(domain_samples_1, k=nlimit)
-                domain_samples = domain_samples_0 + domain_samples_1
+                    domain_samples_0 = [s for s in domain_samples if s['label'] == 0]
+                    domain_samples_1 = [s for s in domain_samples if s['label'] == 1]
+                    nlimit = min(n0, n1)
+                    if nlimit < n0:
+                        domain_samples_0 = random.sample(domain_samples_0, k=nlimit)
+                    if nlimit < n1:
+                        domain_samples_1 = random.sample(domain_samples_1, k=nlimit)
+                    domain_samples = domain_samples_0 + domain_samples_1
 
-                test_metrics = validate(model, device, domain_samples, batch_size=training_args.per_device_eval_batch_size)
-                domain_metrics.append({'domain': domain, 'test_metrics': test_metrics, 'population': domain_population[domain]})
+                    logging.info('Start evaluation on %d samples of domain %s', len(domain_samples), domain)
+                    test_metrics = validate(model, device, domain_samples, batch_size=training_args.per_device_eval_batch_size)
+                    domain_metrics.append({'domain': domain, 'test_metrics': test_metrics, 'population': domain_population[domain]})
 
             #samples = test_samples
             #test_metrics = validate(model, device, samples, batch_size=training_args.per_device_eval_batch_size)
@@ -490,7 +493,7 @@ if __name__ == '__main__':
                         domain = record['domain']
                         metrics = record['test_metrics']
                         population = record['population']
-                        table.append((domain, population, round(metrics['f1'], 3), round(metrics['f0.5'], 3),
+                        table.append((domain, population, round(metrics['f1'], 3), round(metrics['f05'], 3),
                                       round(metrics['precision'], 3), round(metrics['recall'], 3), round(metrics['FPR'], 3),
                                       round(metrics['FNR'], 3)))
                     wrt.write(f'Run {iresult}:\n\n')
@@ -501,6 +504,7 @@ if __name__ == '__main__':
                     end_time = time.time()
 
                     # We calculate the confidence intervals now for each domain's F0.5
+                    confidence_level = 0.95
                     table = [['Domain', 'F<sub>0.5</sub>', 'Confidence Interval {}%'.format(100*confidence_level)]]
 
                     domains = [z['domain'] for z in runs_results[0]]
@@ -509,9 +513,8 @@ if __name__ == '__main__':
                         for run_results in runs_results:
                             for record in run_results:
                                 if record['domain'] == domain:
-                                    f05s.append(record['test_metrics']['f0.5'])
+                                    f05s.append(record['test_metrics']['f05'])
 
-                        confidence_level = 0.95
                         num_measures = len(f05s)
 
                         df = num_measures - 1  # number of degrees of freedom
