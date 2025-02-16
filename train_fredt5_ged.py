@@ -479,7 +479,7 @@ if __name__ == '__main__':
                 json.dump(runs_results, f, indent=4)
 
             with open(results_fp+'.md', 'w') as wrt:
-                wrt.write('Base model: `{}`\n'.format(model_args.model_name_or_path))
+                wrt.write('Base model: `{}`  \n'.format(model_args.model_name_or_path))
                 wrt.write('Trainable parameters: {}\n'.format(calculate_parameters(model)))
 
                 wrt.write('\n\nTrainingArguments:\n')
