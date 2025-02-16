@@ -5,7 +5,15 @@ This repo contains a supplementary materials for our paper "Detecting Spelling a
 
 ## The RUPOR dataset
 
-Lorem ipsum...
+This repository contains a dataset composed of poetic fragments (stanzas) and short texts, each annotated with binary labels indicating the presence or absence of grammatical, spelling, and punctuation errors. The dataset is designed to facilitate the development and evaluation of models for error detection in text. Each sample is classified into one of two categories:
+
+* "Errors Present": The text contains one or more grammatical, spelling, or punctuation errors.
+* "No Errors": The text is free of grammatical, spelling, and punctuation errors.
+
+This dataset is for training and testing Natural Language Processing (NLP) models aimed at identifying and correcting textual errors in poetic and general short-form Russian-language text.
+
+Dataset file: [test.json](./datasets/RUPOR/test.json)
+Report: [RUPOR.report.md](./datasets/RUPOR/RUPOR.report.md)
 
 ## The synthetic_GED dataset
 
