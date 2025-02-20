@@ -3,7 +3,6 @@ Trainable parameters: 355361794
 
 
 TrainingArguments:
-output_dir = /home/jovyan/polygon/text_generator/tmp/ged3-ruroberta-large
 overwrite_output_dir = True
 do_train = True
 do_eval = True
@@ -33,7 +32,6 @@ warmup_steps = 0
 log_level = debug
 log_level_replica = warning
 log_on_each_node = True
-logging_dir = /home/jovyan/polygon/text_generator/tmp/ged3-ruroberta-large/runs/Feb11_21-34-21_inkoziev-poetry-h100-0
 logging_strategy = steps
 logging_first_step = False
 logging_steps = 10
