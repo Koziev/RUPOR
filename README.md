@@ -1,23 +1,40 @@
-# RUPOR - Russian Poetry Orphographic Reference
+# Detecting Spelling and Grammatical Anomalies in Russian Poetry Texts
 
-This repo contains a supplementary materials for our paper "Detecting Spelling and Grammatical Anomalies in Russian Poetry Texts".
+The quality of natural language texts in fine-tuning datasets plays a critical role in the performance
+of generative models, particularly in computational creativity tasks such as poem or song lyric generation.
+Fluency defects in generated poems significantly reduce their value. However, training texts are often
+sourced from internet-based platforms without stringent quality control, posing a challenge for data engineers
+to manage defect levels effectively.
+
+To address this issue, we propose the use of automated linguistic anomaly detection to identify and filter out
+low-quality texts from training datasets for creative models. In repo we publish the `RUPOR` dataset,
+a collection of Russian-language human-labeled poems designed for cross-sentence grammatical error detection,
+and provide the full evaluation code. We also publish code to analyze the datasets, evaluate different unsupervised approaches
+and fine-tune the Grammatical Errors Detector models.
 
 
 ## The RUPOR dataset
 
-This repository contains a dataset composed of poetic fragments (stanzas) and short texts, each annotated with binary labels indicating the presence or absence of grammatical, spelling, and punctuation errors. The dataset is designed to facilitate the development and evaluation of models for error detection in text. Each sample is classified into one of two categories:
-
-* "Errors Present": The text contains one or more grammatical, spelling, or punctuation errors.
-* "No Errors": The text is free of grammatical, spelling, and punctuation errors.
-
-This dataset is for training and testing Natural Language Processing (NLP) models aimed at identifying and correcting textual errors in poetic and general short-form Russian-language text.
+`RUPOR` is a novel, human-labeled dataset for grammatical error detection, correction, and spellchecking in Russian poetry and prose.
+To the best of our knowledge, this is the first dataset specifically designed for the Russian poetry domain.
+Its size (more than 12000 poems) and diversity make it well-suited for evaluating grammatical error detection models and spell checkers under domain shift conditions.
 
 Dataset file: [test.json](./datasets/RUPOR/test.json)
 Report: [RUPOR.report.md](./datasets/RUPOR/RUPOR.report.md)
 
+
 ## The synthetic_GED dataset
 
-Lorem ipsum...
+`Synthetic_GED` is an additional dataset with rule-based distortions, designed to simulate various types of linguistic defects in natural Russian-language texts.
+
+Dataset file: coming soon...
+
+Report: [train split](./datasets/sft_dataset.train.info.md) [test split](./datasets/sft_dataset.test.info.md)
+
+## Grammatical and Spelling Anomaly Detector Model
+
+The model based on `FRED-T5-1.7B`, fine-tuned on the `Synthetic_GED` dataset and showing the best evaluation results on the `RUPOR` dataset,
+is available for download at the [link](https://huggingface.co/models/coming_soon).
 
 
 ## Zero-shot evaluation of instructive LLMs and spellcheckers
