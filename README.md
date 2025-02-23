@@ -20,6 +20,16 @@ To the best of our knowledge, this is the first dataset specifically designed fo
 Its size (more than 12000 poems) and diversity make it well-suited for evaluating grammatical error detection models and spell checkers under domain shift conditions.
 
 Dataset file: [test.json](./datasets/RUPOR/test.json)
+
+Fields:
+
+`corrupted_text` - a text with misspellings or grammatical defects. Can be `null` when sample contains only correct text.
+
+`fixed_text` - either a fixed version of `corrupted_text` or correct text. Can be `null` if correction is not feasable.
+
+`domain` - a text domain; possible options are `poetry`, `prose`, `nonsense`, `chatbot`.
+
+
 Report: [RUPOR.report.md](./datasets/RUPOR/RUPOR.report.md)
 
 
@@ -29,12 +39,16 @@ Report: [RUPOR.report.md](./datasets/RUPOR/RUPOR.report.md)
 
 Dataset file: coming soon...
 
-Report: [train split](./datasets/sft_dataset.train.info.md) [test split](./datasets/sft_dataset.test.info.md)
+Report:
+[train split](./datasets/sft_dataset.train.info.md)
+
+[test split](./datasets/sft_dataset.test.info.md)
+
 
 ## Grammatical and Spelling Anomaly Detector Model
 
 The model based on `FRED-T5-1.7B`, fine-tuned on the `Synthetic_GED` dataset and showing the best evaluation results on the `RUPOR` dataset,
-is available for download at the [link](https://huggingface.co/models/coming_soon).
+is available at [https://huggingface.co/inkoziev/Proofreader](https://huggingface.co/inkoziev/Proofreader).
 
 
 ## Zero-shot evaluation of instructive LLMs and spellcheckers
