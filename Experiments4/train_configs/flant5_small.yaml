@@ -1,0 +1,31 @@
+dataset_path: /home/jovyan/shares/SR006.nfs2/polygon/text_generator/py/generative_poetry/experiments/syntax_validator/Experiment4/datasets/sft_dataset.train.json
+test_dataset_path: /home/jovyan/shares/SR006.nfs2/polygon/text_generator/py/generative_poetry/experiments/syntax_validator/Experiment4/datasets/sft_dataset.test.json
+
+prepend_prompt: "Review the following text carefully. Identify any grammatical mistakes or spelling errors. If you find at least one error, respond with 'True'. If the text contains no grammatical or spelling errors, respond with 'False'.\n\nText:"
+
+model_name_or_path: google/flan-t5-small
+
+max_input_tokens: 800
+per_device_train_batch_size: 16
+per_device_eval_batch_size: 1
+learning_rate: 1e-4
+num_train_epochs: 1
+bf16: 1
+gradient_accumulation_steps: 1
+#deepspeed: zero1.json
+do_train: 1
+do_eval: 1
+num_runs: 1
+report_to: wandb
+run_name: 'google/flan-t5-small'
+eval_strategy: 'no'
+eval_steps: 500
+logging_strategy: steps
+logging_steps: 50
+log_level: debug
+
+output_dir: /home/jovyan/shares/SR006.nfs2/polygon/text_generator/tmp/ged-flan-t5-small
+overwrite_output_dir: 1
+save_strategy: 'no'
+save_safetensors: false
+disable_tqdm: true
