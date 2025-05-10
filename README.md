@@ -37,7 +37,7 @@ Report: [RUPOR.report.md](./datasets/RUPOR/RUPOR.report.md)
 
 `Synthetic_GED` is an additional dataset with rule-based distortions, designed to simulate various types of linguistic defects in natural Russian-language texts.
 
-Dataset file: coming soon...
+Dataset file: [https://huggingface.co/datasets/inkoziev/Synthetic_GED](https://huggingface.co/datasets/inkoziev/Synthetic_GED).
 
 Report:
 [train split](./datasets/sft_dataset.train.info.md)
@@ -78,3 +78,5 @@ Lorem ipsum...
 
 
 ## Citation
+
+*Citation details will be added soon.*
