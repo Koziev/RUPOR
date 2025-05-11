@@ -1,9 +1,10 @@
 dataset_path: /home/jovyan/shares/SR006.nfs2/polygon/text_generator/py/generative_poetry/experiments/syntax_validator/Experiment4/datasets/sft_dataset.train.json
 test_dataset_path: /home/jovyan/shares/SR006.nfs2/polygon/text_generator/py/generative_poetry/experiments/syntax_validator/Experiment4/datasets/sft_dataset.test.json
 max_text_len: 800
+system_prompt: "You are a text spellchecking and proofreading assistant."
+prepend_prompt: """Analyze the following text. Output «True» if this text contains at least one spelling, lexical, grammatical error, or a tautology. Output «False» if there are no such error.\n\nText: """
+
 model_name_or_path: Qwen/Qwen3-1.7B
-output_dir: /home/jovyan/shares/SR006.nfs2/polygon/text_generator/tmp/ged-qwen3-1.7B
-overwrite_output_dir: 1
 #enable_lora: false
 #lora_r: 64
 #lora_dropout: 0.1
@@ -16,6 +17,7 @@ bf16: 1
 gradient_accumulation_steps: 1
 do_train: 1
 do_eval: 1
+
 report_to: wandb
 run_name: 'Qwen3-1.7B-instruct'
 eval_strategy: steps
@@ -23,5 +25,8 @@ eval_steps: 500
 logging_strategy: steps
 logging_steps: 10
 log_level: debug
-save_strategy: 'no'
 disable_tqdm: true
+
+save_strategy: 'no'
+output_dir: /home/jovyan/shares/SR006.nfs2/polygon/text_generator/tmp/ged-qwen3-1.7B
+overwrite_output_dir: 1

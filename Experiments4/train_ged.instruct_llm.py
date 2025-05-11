@@ -29,9 +29,6 @@ from transformers import TrainingArguments, Trainer, TrainerCallback
 from transformers import HfArgumentParser
 
 
-prompt = """Analyze the following text. Output «True» if this text contains spelling, lexical, grammatical errors, or a tautology. Output «False» if there are no such errors.\n\n"""
-
-
 def label2str(label: int) -> str:
     if label == 1:
         return "True"
@@ -53,8 +50,11 @@ class FinetuneJsonDataset(Dataset):
                 if data_args.max_text_len > 0 and len(sample['text']) > data_args.max_text_len:
                     continue
 
-                messages = [{"role": "system", "content": "You are a text spellchecking and proofreading assistant."},
-                            {"role": "user", "content": prompt + sample['text']}, ]
+                messages = []
+                if data_args.system_prompt:
+                    messages.append({"role": "system", "content": data_args.system_prompt})
+                messages.append({"role": "user", "content": data_args.prepend_prompt + sample['text']})
+
                 input_tokens = self.tokenizer.apply_chat_template(conversation=messages,
                                                                   add_generation_prompt=True,
                                                                   tokenize=True,
@@ -96,8 +96,10 @@ class ModelArguments:
 
 @dataclass
 class DataSetArguments:
-    dataset_path: str = field(metadata={"help": "Train dataset path"})
-    test_dataset_path: Optional[str] = field(default=None, metadata={"help": "Test dataset path"})
+    dataset_path: str = field(metadata={"help": "Train dataset path"}),
+    system_prompt: str = field(metadata={"help": "System prompt to substitute in chat template"}),
+    prepend_prompt: str = field(metadata={"help": "Prefix string to prepend input text in chat template"}),
+    test_dataset_path: Optional[str] = field(default=None, metadata={"help": "Test dataset path"}),
     max_text_len: Optional[int] = field(default=1024, metadata={"help": "Max input lenght of acceptable texts, characters"})
 
 
@@ -361,13 +363,14 @@ if __name__ == '__main__':
                 if data_args.max_text_len > 0 and len(sample['text']) > data_args.max_text_len:
                     continue
 
-                messages = [{"role": "system", "content": "You are a text spellchecking and proofreading assistant."},
-                            {"role": "user", "content": prompt + sample['text']}, ]
+                messages = [{"role": "system", "content": data_args.system_prompt},
+                            {"role": "user", "content": data_args.prepend_prompt + sample['text']}, ]
                 input_tokens = tokenizer.apply_chat_template(conversation=messages,
                                                              add_generation_prompt=True,
                                                              tokenize=True,
                                                              padding='do_not_pad',
                                                              max_length=None)
+
                 test_samples.append({'input_tokens': input_tokens,
                                      'label': sample['label'],
                                      'domain': sample['domain']})
