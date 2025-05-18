@@ -387,7 +387,7 @@ if __name__ == '__main__':
 
     test_samples = []
     for domain, samples in domain_samples.items():
-        samples = random.sample(samples, k=len(samples))[:2000]
+        #samples = random.sample(samples, k=len(samples))[:2000]
         test_samples.extend(samples)
     logger.info('Test samples: %d', len(test_samples))
 
