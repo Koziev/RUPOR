@@ -1,5 +1,5 @@
 """
-SFT TAD/GED для LLM с готовым chat template
+SFT TAD/GED for LLM with configurated chat template.
 """
 
 import logging
@@ -27,6 +27,40 @@ import transformers
 from transformers import AutoTokenizer
 from transformers import TrainingArguments, Trainer, TrainerCallback
 from transformers import HfArgumentParser
+from peft import get_peft_model, LoraConfig #, prepare_model_for_int8_training
+
+
+@dataclass
+class LoraArguments:
+    task_type: str = field(default=None)
+
+    lora_r: int = field(default=8, metadata={"help": "Lora attention dimension"})
+    target_modules: Optional[str] = field(
+        default=None,
+        metadata={
+            "help": "List of module names or regex expression of the module names to replace with Lora."
+            "For example, ['q', 'v'] or '.*decoder.*(SelfAttention|EncDecAttention).*(q|v)$' "
+        },
+    )
+    lora_alpha: int = field(default=None, metadata={"help": "Lora alpha"})
+    lora_dropout: float = field(default=0.0, metadata={"help": "Lora dropout"})
+    merge_weights: bool = field(
+        default=False, metadata={"help": "Merge weights of the original model and the Lora model"}
+    )
+    fan_in_fan_out: bool = field(
+        default=False,
+        metadata={"help": "Set this to True if the layer to replace stores weight like (fan_in, fan_out)"},
+    )
+    enable_lora: bool = field(default=False, metadata={"help": "Used with `lora.MergedLinear`."})
+    bias: str = field(default="none", metadata={"help": "Bias type for Lora. Can be 'none', 'all' or 'lora_only'"})
+    modules_to_save: Optional[List[str]] = field(
+        default=None,
+        metadata={
+            "help": "List of modules apart from LoRA layers to be set as trainable and saved in the final checkpoint. "
+            "For example, in Sequence Classification or Token Classification tasks, "
+            "the final layer `classifier/score` are randomly initialized and as such need to be trainable and saved."
+        },
+    )
 
 
 def label2str(label: int) -> str:
@@ -253,18 +287,18 @@ def validate(model, device, val_samples, batch_size, domain_name):
 
 
 if __name__ == '__main__':
-    parser = HfArgumentParser((ModelArguments, DataSetArguments, TrainingArguments))
+    parser = HfArgumentParser((ModelArguments, DataSetArguments, TrainingArguments, LoraArguments))
     if sys.argv[-1].endswith('.yaml'):
         config_file = os.path.abspath(sys.argv[-1])
         logging.info('Loading parameters from config file %s', config_file)
         training_config = OmegaConf.load(config_file)
-        model_args, data_args, training_args = parser.parse_dict(training_config)
+        model_args, data_args, training_args, lora_args = parser.parse_dict(training_config)
     elif sys.argv[-1].endswith(".json"):
         config_file = os.path.abspath(sys.argv[-1])
         logging.info('Loading parameters from config file %s', config_file)
-        model_args, data_args, training_args = parser.parse_json_file(json_file=config_file)
+        model_args, data_args, training_args, lora_args = parser.parse_json_file(json_file=config_file)
     else:
-        model_args, data_args, training_args = parser.parse_args_into_dataclasses()
+        model_args, data_args, training_args, lora_args = parser.parse_args_into_dataclasses()
 
     verbose = training_args.local_rank in (-1, 0)
 
@@ -287,6 +321,20 @@ if __name__ == '__main__':
         f"Process rank: {training_args.local_rank}, device: {training_args.device}, n_gpu: {training_args.n_gpu}"
         + f"distributed training: {bool(training_args.local_rank != -1)}, 16-bits training: {training_args.fp16}"
     )
+
+    if lora_args.enable_lora:
+        lora_config = LoraConfig(**{
+            "r": lora_args.lora_r,
+            "lora_alpha": lora_args.lora_alpha,
+            "lora_dropout": lora_args.lora_dropout,
+            "bias": lora_args.bias,
+            # "target_modules": ["q_proj", "v_proj"],
+            "task_type": lora_args.task_type
+        })
+
+        model = get_peft_model(model, lora_config)
+        model.print_trainable_parameters()
+
     logger.info(f"Training/evaluation parameters {training_args}")
 
     device = training_args.device
@@ -342,7 +390,13 @@ if __name__ == '__main__':
     train_result = trainer.train()
 
     logger.info(f'Saving the model and tokenizer to "%s"', training_args.output_dir)
-    trainer.save_model(output_dir=training_args.output_dir)
+    if lora_args.enable_lora and lora_args.merge_weights:
+        logger.info('Merging LoRa...')
+        model = model.merge_and_unload()
+        model.save_pretrained(save_directory=training_args.output_dir,
+                              is_main_process=training_args.local_rank in (0, -1))
+    else:
+        trainer.save_model(output_dir=training_args.output_dir)
     logging.info('Model saved.')
 
     tokenizer.save_pretrained(training_args.output_dir)
