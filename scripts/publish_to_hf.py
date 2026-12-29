@@ -34,16 +34,16 @@ def load_source():
         raise ValueError("Expected a nonempty JSON array")
     counts = Counter()
     for i, row in enumerate(rows):
-        if not isinstance(row, dict) or set(row) != FIELDS:
+        if not isinstance(row, dict) or not {"id", "domain"}.issubset(row):
             raise ValueError(f"Unexpected schema in row {i}")
         if type(row["id"]) is not int or not isinstance(row["domain"], str):
             raise ValueError(f"Invalid id or domain in row {i}")
         for key in ("corrupted_text", "fixed_text", "error_type"):
-            value = row[key]
+            value = row.get(key)
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"Unexpected {key} type in row {i}: {type(value).__name__}")
-        corrupted = row["corrupted_text"] is not None
-        fixed = row["fixed_text"] is not None
+        corrupted = row.get("corrupted_text") is not None
+        fixed = row.get("fixed_text") is not None
         if not (corrupted or fixed):
             raise ValueError(f"Neither text field is present in row {i}")
         counts[(row["domain"], "paired" if corrupted and fixed else
@@ -74,7 +74,7 @@ def load_source():
     return rows, counts
 
 
-def make_card(rows, counts, revision):
+def make_card(rows, counts, revision, schema):
     total = len(rows)
     domains = sorted({row["domain"] for row in rows},
                      key=lambda d: (-sum(counts[d, k] for k in ("paired", "corrupted", "fixed")), d))
@@ -85,6 +85,10 @@ def make_card(rows, counts, revision):
     p, c, f = (sum(counts[d, k] for d in domains) for k in ("paired", "corrupted", "fixed"))
     lines.append(f"| **Total** | **{p:,}** | **{c:,}** | **{f:,}** | **{total:,}** |")
     stats = "\n".join(lines)
+    extra_fields = "\n".join(
+        f"| `{field.name}` | nullable {field.type} | Original optional annotation ({sum(field.name in row for row in rows):,} source records contain this field); see upstream for meaning. |"
+        for field in schema if field.name not in FIELDS
+    )
     return f"""---
 license: mit
 language:
@@ -141,9 +145,13 @@ as the test split; no additional training or validation splits are introduced.
 | `fixed_text` | nullable string | Reference correction or a correct text; null when a correction is unavailable or not feasible. |
 | `error_type` | nullable string | Optional original error-type annotation. |
 | `domain` | string | Original text domain. |
+{extra_fields}
 
 The Parquet representation preserves the source values, nulls, record order,
-Russian characters and line breaks. A missing correction is not a clean
+Russian characters and line breaks. Optional columns absent from a JSON record
+are represented as null in Parquet. The byte-identical [original JSON](source/rupor.json)
+is also archived on the Hub to preserve exact field presence and formatting.
+A missing correction is not a clean
 negative example or a correction target.
 
 ## Usage
@@ -202,6 +210,16 @@ def sha256(path):
 
 def main():
     rows, counts = load_source()
+    extra_names = sorted(set().union(*(row.keys() for row in rows)) - FIELDS)
+    extra_fields = []
+    for name in extra_names:
+        values = [row.get(name) for row in rows]
+        kind = pa.array(values).type
+        extra_fields.append(pa.field(name, pa.string() if pa.types.is_null(kind) else kind))
+    schema = pa.schema(list(SCHEMA) + extra_fields)
+    normalized = [{name: row.get(name) for name in schema.names} for row in rows]
+    print(f"Source columns: {schema.names}")
+    print(f"Optional field counts: {dict((name, sum(name in row for row in rows)) for name in extra_names)}")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     print(f"Validated {len(rows):,} source records against source report.")
     print(f"Distinct IDs: {len({row['id'] for row in rows}):,}")
@@ -209,11 +227,11 @@ def main():
         work = Path(work)
         parquet = work / "test.parquet"
         card = work / "README.md"
-        table = pa.Table.from_pylist(rows, schema=SCHEMA)
+        table = pa.Table.from_pylist(normalized, schema=schema)
         pq.write_table(table, parquet, compression="zstd")
-        if pq.read_table(parquet).to_pylist() != rows:
+        if pq.read_table(parquet).to_pylist() != normalized:
             raise ValueError("Parquet round-trip failed: data differs from source")
-        card.write_text(make_card(rows, counts, revision), encoding="utf-8")
+        card.write_text(make_card(rows, counts, revision, schema), encoding="utf-8")
         print(f"Lossless Parquet round-trip: {parquet.stat().st_size:,} bytes")
         token = os.environ.get("HF_TOKEN")
         if not token:
@@ -228,6 +246,7 @@ def main():
                 CommitOperationAdd(path_in_repo="README.md", path_or_fileobj=str(card)),
                 CommitOperationAdd(path_in_repo="LICENSE", path_or_fileobj=str(ROOT / "LICENSE")),
                 CommitOperationAdd(path_in_repo=PARQUET_PATH, path_or_fileobj=str(parquet)),
+                CommitOperationAdd(path_in_repo="source/rupor.json", path_or_fileobj=str(ROOT / "rupor.json")),
             ],
             commit_message=f"Publish complete RUPOR test split from {revision[:12]}",
         )
@@ -237,8 +256,13 @@ def main():
                                  revision=commit.oid, token=False)
         if sha256(remote) != sha256(parquet):
             raise ValueError("Remote Parquet checksum mismatch")
-        if pq.read_table(remote).to_pylist() != rows:
+        if pq.read_table(remote).to_pylist() != normalized:
             raise ValueError("Remote data does not equal source")
+        original_remote = hf_hub_download(REPO, "source/rupor.json", repo_type="dataset",
+                                          revision=commit.oid, token=False)
+        if sha256(original_remote) != sha256(ROOT / "rupor.json"):
+            raise ValueError("Remote archived JSON checksum mismatch")
+        print(f"Public remote original JSON verified: SHA256 {sha256(original_remote)}")
         print(f"Public remote Parquet verified: {len(rows):,} records, SHA256 {sha256(parquet)}")
         print(f"Published: https://huggingface.co/datasets/{REPO}")
         summary = os.environ.get("GITHUB_STEP_SUMMARY")
