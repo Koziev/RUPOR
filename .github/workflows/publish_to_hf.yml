@@ -39,6 +39,8 @@ jobs:
           with open("rupor.json", encoding="utf-8") as f:
               source = json.load(f)
           ds = load_dataset("inkoziev/RUPOR", split="test", token=False)
-          assert ds.to_list() == source, "Public dataset differs from original JSON"
+          assert set(ds.column_names) == set().union(*(row.keys() for row in source)), "Column mismatch"
+          expected = [{name: row.get(name) for name in ds.column_names} for row in source]
+          assert ds.to_list() == expected, "Public dataset differs from original JSON"
           print(f"Verified load_dataset: {len(ds):,} records; columns: {ds.column_names}")
           PY
