@@ -1,0 +1,44 @@
+name: Publish RUPOR to Hugging Face
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rupor-huggingface-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install publishing dependencies
+        run: python -m pip install 'pyarrow>=17,<25' 'huggingface_hub>=0.30,<2' 'datasets>=4,<6'
+      - name: Convert, publish, and verify exact remote Parquet
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python scripts/publish_to_hf.py
+      - name: Verify public datasets loading
+        env:
+          HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+        run: |
+          python - <<'PY'
+          import json
+          from datasets import load_dataset
+          with open("rupor.json", encoding="utf-8") as f:
+              source = json.load(f)
+          ds = load_dataset("inkoziev/RUPOR", split="test", token=False)
+          assert ds.to_list() == source, "Public dataset differs from original JSON"
+          print(f"Verified load_dataset: {len(ds):,} records; columns: {ds.column_names}")
+          PY
