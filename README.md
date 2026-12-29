@@ -1,4 +1,4 @@
-# Detecting Spelling and Grammatical Anomalies in Russian Poetry Texts
+# Detecting Spelling and Grammatical Anomalies in Russian Poetry and Prose Texts
 
 The quality of natural language texts in fine-tuning datasets plays a critical role in the performance
 of generative models, particularly in computational creativity tasks such as poem or song lyric generation.
@@ -17,66 +17,33 @@ and fine-tune the Grammatical Errors Detector models.
 
 `RUPOR` is a novel, human-labeled dataset for grammatical error detection, correction, and spellchecking in Russian poetry and prose.
 To the best of our knowledge, this is the first dataset specifically designed for the Russian poetry domain.
-Its size (more than 12000 poems) and diversity make it well-suited for evaluating grammatical error detection models and spell checkers under domain shift conditions.
+Its size (more than 13000 poems, 20,000 prose passages) and diversity make it well-suited for evaluating grammatical error detection models and spell checkers under domain shift conditions.
 
-Dataset file: [test.json](./datasets/RUPOR/test.json)
+Dataset file: [rupor.json](./rupor.json)
 
 Fields:
 
 `corrupted_text` - a text with misspellings or grammatical defects. Can be `null` when sample contains only correct text.
 
-`fixed_text` - either a fixed version of `corrupted_text` or correct text. Can be `null` if correction is not feasable.
+`fixed_text` - either a fixed version of `corrupted_text` or correct text. Can be `null` if correction is not feasable or not provided.
 
-`domain` - a text domain; possible options are `poetry`, `prose`, `nonsense`, `chatbot`.
-
-
-Report: [RUPOR.report.md](./datasets/RUPOR/RUPOR.report.md)
+`domain` - a text domain; possible options are `poetry`, `prose`, `nonsense`, `chatbot`, `LLM`, `artificial samples`, `dialogues`.
 
 
-## The synthetic_GED dataset
-
-`Synthetic_GED` is an additional dataset with rule-based distortions, designed to simulate various types of linguistic defects in natural Russian-language texts.
-
-Dataset file: [https://huggingface.co/datasets/inkoziev/Synthetic_GED](https://huggingface.co/datasets/inkoziev/Synthetic_GED).
-
-Report:
-[train split](./datasets/sft_dataset.train.info.md)
-
-[test split](./datasets/sft_dataset.test.info.md)
-
-
-## Grammatical and Spelling Anomaly Detector Model
-
-The model based on `FRED-T5-1.7B`, fine-tuned on the `Synthetic_GED` dataset and showing the best evaluation results on the `RUPOR` dataset,
-is available at [https://huggingface.co/inkoziev/Proofreader](https://huggingface.co/inkoziev/Proofreader).
-
-
-## Zero-shot evaluation of instructive LLMs and spellcheckers
-
-Code: [evaluate_spellcheckers.py](evaluate_spellcheckers.py).  
-
-Evaluation results: [results/Spellcheckers](./results/Spellcheckers)
-
-
-
-## LLM-based classifier fine-tuning
-
-Please substitute the actual number of GPUs in each shell script in this context:
-
-```
-python -m torch.distributed.run --nproc_per_node=7 
-```
-
-Also change `wandb` logging setting in all shell scripts.
-
-
-### Evaluation results
-
-The full evaluation results including F<sub>0.5</sub> and confidential intervals can be found in [results/train_GED](./results/train_GED).
-
-Lorem ipsum...
+Dataset statistics: [RUPOR.report.md](./RUPOR.report.md)
 
 
 ## Citation
 
-*Citation details will be added soon.*
+```
+@misc{koziev2025detectingspellinggrammaticalanomalies,
+      title={Detecting Spelling and Grammatical Anomalies in Russian Poetry Texts},
+      author={Ilya Koziev},
+      year={2025},
+      eprint={2505.04507},
+      archivePrefix={arXiv},
+      primaryClass={cs.CL},
+      url={https://arxiv.org/abs/2505.04507},
+}
+```
+
